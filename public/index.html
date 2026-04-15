@@ -3,441 +3,307 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<title>PackAR</title>
+<title>Tinyengine AR</title>
 <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image.prod.js"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
-body{background:#080808;color:#fff;font-family:-apple-system,sans-serif;overflow:hidden;height:100dvh}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;font-family:-apple-system,sans-serif}
 
-/* MindAR 카메라는 #mindar-container 안에 자동 생성됨 */
+/* MindAR 카메라 뷰 — 전체화면 */
 #mindar-container{position:fixed;inset:0;z-index:1}
+#mindar-container canvas,
+#mindar-container video{position:absolute!important;top:0!important;left:0!important;width:100%!important;height:100%!important;object-fit:cover!important}
 
-/* ── 스캔 UI ── */
-#scan-ui{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,.72);transition:opacity .5s}
+/* ── 스캔 시작 화면 ── */
+#scan-ui{
+  position:fixed;inset:0;z-index:30;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:rgba(0,0,0,.78);
+  transition:opacity .5s;
+}
 #scan-ui.hidden{opacity:0;pointer-events:none}
-.scan-title{font-size:24px;font-weight:700;letter-spacing:.18em;color:#c9a84c;margin-bottom:4px;text-shadow:0 0 24px rgba(201,168,76,.35)}
-.scan-sub{font-size:11px;color:rgba(201,168,76,.45);letter-spacing:.25em;margin-bottom:38px}
-.scan-frame{width:220px;height:220px;position:relative;margin-bottom:20px}
-.scan-frame-inner{width:100%;height:100%;border:1px solid rgba(201,168,76,.18);border-radius:3px}
-.co{position:absolute;width:22px;height:22px;border-color:#c9a84c;border-style:solid}
+.ttl{font-size:26px;font-weight:700;letter-spacing:.18em;color:#c9a84c;margin-bottom:3px;text-shadow:0 0 28px rgba(201,168,76,.3)}
+.sub{font-size:11px;color:rgba(201,168,76,.4);letter-spacing:.28em;margin-bottom:36px}
+.frame{width:210px;height:210px;position:relative;margin-bottom:18px}
+.frame-inner{width:100%;height:100%;border:1px solid rgba(201,168,76,.16);border-radius:2px;display:flex;align-items:center;justify-content:center}
+.frame-inner img{width:110px;opacity:.55;filter:invert(80%) sepia(30%) saturate(400%) hue-rotate(10deg)}
+.co{position:absolute;width:20px;height:20px;border-color:#c9a84c;border-style:solid}
 .co.tl{top:-1px;left:-1px;border-width:2px 0 0 2px}
 .co.tr{top:-1px;right:-1px;border-width:2px 2px 0 0}
 .co.bl{bottom:-1px;left:-1px;border-width:0 0 2px 2px}
 .co.br{bottom:-1px;right:-1px;border-width:0 2px 2px 0}
-.scan-line{position:absolute;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,#c9a84c,transparent);box-shadow:0 0 8px rgba(201,168,76,.5);animation:scanMove 2.4s ease-in-out infinite}
-@keyframes scanMove{0%{top:0;opacity:1}85%{top:218px;opacity:.5}100%{top:0;opacity:0}}
+.sline{position:absolute;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,#c9a84c,transparent);box-shadow:0 0 8px rgba(201,168,76,.5);animation:sm 2.4s ease-in-out infinite}
+@keyframes sm{0%{top:0;opacity:1}85%{top:208px;opacity:.4}100%{top:0;opacity:0}}
+.hint{font-size:12px;color:rgba(255,255,255,.3);letter-spacing:.05em;margin-top:6px}
+.hint2{font-size:11px;color:rgba(201,168,76,.35);letter-spacing:.04em;margin-top:3px}
+.sbtn{margin-top:30px;background:transparent;border:1px solid #c9a84c;border-radius:2px;padding:12px 36px;font-size:13px;font-weight:600;letter-spacing:.18em;color:#c9a84c;cursor:pointer;transition:all .2s}
+.sbtn:hover{background:rgba(201,168,76,.08);box-shadow:0 0 20px rgba(201,168,76,.15)}
+.sbtn:active{transform:scale(.97)}
 
-/* 로고 미리보기 */
-.logo-preview{width:80px;height:80px;border:1px solid rgba(201,168,76,.25);border-radius:4px;display:flex;align-items:center;justify-content:center;margin-bottom:12px;background:rgba(255,255,255,.04)}
-.logo-preview img{width:56px;height:56px;object-fit:contain;opacity:.7;filter:invert(1)}
-.scan-hint{font-size:12px;color:rgba(255,255,255,.32);letter-spacing:.06em;margin-top:8px}
-.scan-hint2{font-size:11px;color:rgba(201,168,76,.4);letter-spacing:.04em;margin-top:4px}
+/* ── AR 오버레이 ── */
+#ar-ui{position:fixed;inset:0;z-index:20;pointer-events:none;opacity:0;transition:opacity .6s}
+#ar-ui.on{opacity:1;pointer-events:all}
 
-.start-btn{margin-top:28px;background:transparent;border:1px solid #c9a84c;border-radius:2px;padding:13px 38px;font-size:13px;font-weight:600;letter-spacing:.18em;color:#c9a84c;cursor:pointer;transition:all .2s}
-.start-btn:hover{background:rgba(201,168,76,.1);box-shadow:0 0 22px rgba(201,168,76,.18)}
-.start-btn:active{transform:scale(.97)}
+/* 파티클 */
+#pcanvas{position:absolute;inset:0;pointer-events:none;z-index:1}
 
-/* ── AR 오버레이 UI ── */
-#ar-ui{position:fixed;inset:0;z-index:30;pointer-events:none;opacity:0;transition:opacity .5s}
-#ar-ui.visible{opacity:1;pointer-events:all}
+/* 스캔 중 힌트 */
+#scan-hint{
+  position:absolute;bottom:180px;left:50%;transform:translateX(-50%);
+  text-align:center;z-index:5;transition:opacity .4s;
+}
+#scan-hint.hide{opacity:0;pointer-events:none}
+.sh-ring{
+  width:90px;height:90px;border:1px solid rgba(201,168,76,.3);border-radius:50%;
+  margin:0 auto 10px;display:flex;align-items:center;justify-content:center;
+  animation:pulse 2s ease-in-out infinite;
+}
+.sh-ring img{width:52px;opacity:.45;filter:invert(80%) sepia(30%) saturate(400%) hue-rotate(10deg)}
+@keyframes pulse{0%,100%{opacity:.35;transform:scale(1)}50%{opacity:.75;transform:scale(1.05)}}
+.sh-txt{font-size:11px;color:rgba(201,168,76,.45);letter-spacing:.12em}
 
-#particle-canvas{position:absolute;inset:0;pointer-events:none}
+/* 캐릭터 */
+#char-wrap{
+  position:absolute;bottom:120px;left:50%;transform:translateX(-50%);
+  width:200px;height:400px;
+  z-index:10;pointer-events:none;
+  opacity:0;transition:opacity .6s;
+}
+#char-wrap.on{opacity:1}
+#char-img{
+  width:100%;height:100%;object-fit:contain;object-position:bottom;
+  transition:opacity .25s;
+  filter:drop-shadow(0 8px 24px rgba(0,0,0,.5));
+}
+/* 등장 애니 */
+@keyframes charIn{from{transform:translateY(30px);opacity:0}to{transform:translateY(0);opacity:1}}
+#char-wrap.on #char-img{animation:charIn .6s ease-out forwards}
 
-/* 캐릭터는 MindAR 앵커 위에 올리거나, 타겟 미인식시 화면 중앙 고정 */
-#char-wrap{position:absolute;bottom:130px;left:50%;transform:translateX(-50%);pointer-events:none;transition:opacity .4s}
-#char-canvas{width:260px;height:390px;filter:drop-shadow(0 4px 32px rgba(201,168,76,.14))}
+/* 말풍선 */
+#bubble{
+  position:absolute;bottom:520px;left:50%;transform:translateX(-50%);
+  background:rgba(6,6,8,.94);border:1px solid rgba(201,168,76,.28);border-radius:3px;
+  padding:12px 18px;max-width:280px;min-width:150px;
+  font-size:14px;line-height:1.65;color:#f0e6c8;
+  opacity:0;transition:opacity .3s;white-space:pre-wrap;text-align:center;z-index:15;
+}
+#bubble.on{opacity:1}
+#bubble::after{content:'';position:absolute;bottom:-7px;left:50%;transform:translateX(-50%);border:4px solid transparent;border-top-color:rgba(201,168,76,.28)}
 
-#product-banner{position:absolute;top:50px;left:50%;transform:translateX(-50%);background:rgba(6,6,8,.9);border:1px solid rgba(201,168,76,.3);padding:6px 20px;font-size:11px;letter-spacing:.2em;color:#c9a84c;white-space:nowrap;opacity:0;transition:opacity .5s .3s}
-#product-banner.show{opacity:1}
-#char-name-tag{position:absolute;bottom:520px;left:50%;transform:translateX(-50%);font-size:10px;letter-spacing:.22em;color:rgba(201,168,76,.5);opacity:0;transition:opacity .5s .7s;white-space:nowrap}
-#char-name-tag.show{opacity:1}
+/* 상단 배너 */
+#banner{
+  position:absolute;top:48px;left:50%;transform:translateX(-50%);
+  background:rgba(6,6,8,.88);border:1px solid rgba(201,168,76,.28);
+  padding:5px 18px;font-size:11px;letter-spacing:.2em;color:#c9a84c;
+  white-space:nowrap;z-index:15;opacity:0;transition:opacity .5s .3s;
+}
+#banner.on{opacity:1}
 
-/* 타겟 찾는 중 힌트 */
-#scanning-hint{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;pointer-events:none;transition:opacity .4s}
-#scanning-hint.hidden{opacity:0}
-.sh-ring{width:120px;height:120px;border:1px solid rgba(201,168,76,.3);border-radius:50%;margin:0 auto 16px;display:flex;align-items:center;justify-content:center}
-.sh-ring img{width:64px;height:64px;object-fit:contain;opacity:.5;filter:invert(1)}
-.sh-text{font-size:12px;color:rgba(201,168,76,.5);letter-spacing:.12em}
-@keyframes pulse{0%,100%{opacity:.3;transform:scale(1)}50%{opacity:.7;transform:scale(1.04)}}
-.sh-ring{animation:pulse 2s ease-in-out infinite}
+/* 퀵버튼 */
+#qbtns{
+  position:fixed;bottom:82px;left:0;right:0;z-index:40;
+  display:flex;gap:8px;padding:0 14px;overflow-x:auto;scrollbar-width:none;
+  opacity:0;transition:opacity .4s .4s;pointer-events:none;
+}
+#qbtns::-webkit-scrollbar{display:none}
+#qbtns.on{opacity:1;pointer-events:all}
+.qb{background:rgba(6,6,8,.88);border:1px solid rgba(201,168,76,.26);border-radius:2px;padding:7px 14px;font-size:12px;letter-spacing:.05em;color:rgba(201,168,76,.8);white-space:nowrap;cursor:pointer;flex-shrink:0;transition:all .15s}
+.qb:active{background:rgba(201,168,76,.14);border-color:#c9a84c}
 
-#speech-bubble{position:absolute;bottom:520px;left:50%;transform:translateX(-50%);background:rgba(6,6,8,.95);border:1px solid rgba(201,168,76,.28);border-radius:3px;padding:13px 18px;max-width:285px;min-width:160px;font-size:14px;line-height:1.65;color:#f0e6c8;opacity:0;transition:opacity .3s;white-space:pre-wrap;text-align:center}
-#speech-bubble.show{opacity:1}
-#speech-bubble::after{content:'';position:absolute;bottom:-7px;left:50%;transform:translateX(-50%);border:4px solid transparent;border-top-color:rgba(201,168,76,.28)}
+/* 채팅바 */
+#chatbar{
+  position:fixed;bottom:0;left:0;right:0;z-index:40;
+  padding:10px 14px 26px;background:linear-gradient(transparent,rgba(0,0,0,.96));
+  display:flex;gap:8px;opacity:0;transition:opacity .4s .4s;pointer-events:none;
+}
+#chatbar.on{opacity:1;pointer-events:all}
+#cinput{flex:1;background:rgba(255,255,255,.04);border:1px solid rgba(201,168,76,.2);border-radius:2px;padding:11px 15px;font-size:14px;color:#f0e6c8;outline:none}
+#cinput::placeholder{color:rgba(255,255,255,.18)}
+#cinput:focus{border-color:rgba(201,168,76,.48)}
+#sbtn{background:rgba(201,168,76,.1);border:1px solid rgba(201,168,76,.32);border-radius:2px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
+#sbtn:active{background:rgba(201,168,76,.22)}
 
-#quick-btns{position:fixed;bottom:84px;left:0;right:0;z-index:40;display:flex;gap:8px;padding:0 16px;overflow-x:auto;scrollbar-width:none;opacity:0;transition:opacity .4s .4s;pointer-events:none}
-#quick-btns::-webkit-scrollbar{display:none}
-#quick-btns.visible{opacity:1;pointer-events:all}
-.qbtn{background:rgba(6,6,8,.85);border:1px solid rgba(201,168,76,.28);border-radius:2px;padding:7px 15px;font-size:12px;letter-spacing:.06em;color:rgba(201,168,76,.8);white-space:nowrap;cursor:pointer;flex-shrink:0;transition:all .15s}
-.qbtn:active{background:rgba(201,168,76,.14);border-color:#c9a84c}
+/* 닫기 */
+#xbtn{position:fixed;top:14px;right:14px;z-index:50;background:rgba(6,6,8,.8);border:1px solid rgba(201,168,76,.18);border-radius:2px;width:34px;height:34px;color:rgba(201,168,76,.6);font-size:13px;cursor:pointer;display:none;align-items:center;justify-content:center}
+#xbtn.on{display:flex}
 
-#chat-bar{position:fixed;bottom:0;left:0;right:0;z-index:40;padding:10px 14px 26px;background:linear-gradient(transparent,rgba(0,0,0,.96));display:flex;gap:8px;opacity:0;transition:opacity .4s .4s;pointer-events:none}
-#chat-bar.visible{opacity:1;pointer-events:all}
-#chat-input{flex:1;background:rgba(255,255,255,.04);border:1px solid rgba(201,168,76,.22);border-radius:2px;padding:11px 16px;font-size:14px;color:#f0e6c8;outline:none}
-#chat-input::placeholder{color:rgba(255,255,255,.18)}
-#chat-input:focus{border-color:rgba(201,168,76,.5)}
-#send-btn{background:rgba(201,168,76,.1);border:1px solid rgba(201,168,76,.35);border-radius:2px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
-#send-btn:active{background:rgba(201,168,76,.25)}
-
-#close-btn{position:fixed;top:14px;right:14px;z-index:50;background:rgba(6,6,8,.8);border:1px solid rgba(201,168,76,.2);border-radius:2px;width:34px;height:34px;color:rgba(201,168,76,.65);font-size:13px;cursor:pointer;display:none;align-items:center;justify-content:center}
-#close-btn.show{display:flex}
-
-.dot{display:inline-block;width:5px;height:5px;border-radius:50%;background:#c9a84c;margin:0 2px;animation:blink 1.2s infinite}
+.dot{display:inline-block;width:5px;height:5px;border-radius:50%;background:#c9a84c;margin:0 2px;animation:bl 1.2s infinite}
 .dot:nth-child(2){animation-delay:.2s}.dot:nth-child(3){animation-delay:.4s}
-@keyframes blink{0%,80%,100%{opacity:.15}40%{opacity:1}}
+@keyframes bl{0%,80%,100%{opacity:.15}40%{opacity:1}}
 </style>
 </head>
 <body>
 
-<!-- MindAR 컨테이너 (카메라 자동 삽입) -->
 <div id="mindar-container"></div>
 
-<!-- 스캔 시작 UI -->
+<!-- 스캔 시작 -->
 <div id="scan-ui">
-  <div class="scan-title">PACK AR</div>
-  <div class="scan-sub">PREMIUM EXPERIENCE</div>
-  <div class="scan-frame">
-    <div class="scan-frame-inner"></div>
+  <div class="ttl">TINYENGINE AR</div>
+  <div class="sub">PREMIUM KIDS EXPERIENCE</div>
+  <div class="frame">
+    <div class="frame-inner"><img src="logo.png" alt="logo"></div>
     <div class="co tl"></div><div class="co tr"></div>
     <div class="co bl"></div><div class="co br"></div>
-    <div class="scan-line"></div>
+    <div class="sline"></div>
   </div>
-  <div class="logo-preview"><img src="logo.png" alt="target"></div>
-  <div class="scan-hint">위 로고를 카메라로 비춰주세요</div>
-  <div class="scan-hint2">자동으로 캐릭터가 등장합니다</div>
-  <button class="start-btn" onclick="startAR()">SCAN START</button>
+  <div class="hint">타이니엔진 로고를 카메라로 비춰주세요</div>
+  <div class="hint2">로고 인식 시 캐릭터가 자동 등장합니다</div>
+  <button class="sbtn" onclick="startAR()">SCAN START</button>
 </div>
 
 <!-- AR UI -->
 <div id="ar-ui">
-  <canvas id="particle-canvas"></canvas>
-  <div id="scanning-hint">
+  <canvas id="pcanvas"></canvas>
+  <div id="scan-hint">
     <div class="sh-ring"><img src="logo.png" alt="logo"></div>
-    <div class="sh-text">로고를 비춰주세요</div>
+    <div class="sh-txt">로고를 화면에 비춰주세요</div>
   </div>
-  <div id="product-banner">✦ LOGO DETECTED</div>
-  <div id="char-name-tag">ARIA · AI CHARACTER</div>
-  <div id="char-wrap"><canvas id="char-canvas" width="260" height="390"></canvas></div>
-  <div id="speech-bubble"></div>
+  <div id="banner">✦ TINYENGINE DETECTED</div>
+  <div id="char-wrap">
+    <img id="char-img" src="char_idle.png" alt="aria">
+  </div>
+  <div id="bubble"></div>
 </div>
 
-<div id="quick-btns">
-  <button class="qbtn" onclick="quickAsk('이 제품 어떻게 사용해?')">사용법</button>
-  <button class="qbtn" onclick="quickAsk('제품 특징이 뭐야?')">제품 특징</button>
-  <button class="qbtn" onclick="quickAsk('자기소개 해줘')">자기소개</button>
-  <button class="qbtn" onclick="quickAsk('이벤트나 할인 정보 있어?')">이벤트</button>
-  <button class="qbtn" onclick="quickAsk('추천 사용법 알려줘')">추천 팁</button>
+<div id="qbtns">
+  <button class="qb" onclick="qa('선글라스 제품 알려줘')">선글라스</button>
+  <button class="qb" onclick="qa('Pick-On Bag이 뭐야?')">픽온백</button>
+  <button class="qb" onclick="qa('백팩 특징 알려줘')">백팩</button>
+  <button class="qb" onclick="qa('모자 제품 뭐 있어?')">모자</button>
+  <button class="qb" onclick="qa('어디서 구매할 수 있어?')">구매하기</button>
+  <button class="qb" onclick="qa('자기소개 해줘')">자기소개</button>
 </div>
-<div id="chat-bar">
-  <input id="chat-input" type="text" placeholder="아리아에게 물어보세요..." maxlength="80">
-  <button id="send-btn" onclick="sendMsg()">
+<div id="chatbar">
+  <input id="cinput" type="text" placeholder="아리아에게 물어보세요..." maxlength="80">
+  <button id="sbtn" onclick="send()">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#c9a84c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
   </button>
 </div>
-<button id="close-btn" onclick="stopAR()">✕</button>
+<button id="xbtn" onclick="stopAR()">✕</button>
 
 <script>
-const PRODUCT_NAME = 'eng9';  // ← 브랜드명 (로고 기준)
+// ── 파티클 ──
+const pc=document.getElementById('pcanvas');
+const pctx=pc.getContext('2d');
+let parts=[];
+function rsz(){pc.width=innerWidth;pc.height=innerHeight}
+rsz();addEventListener('resize',rsz);
+function spawnP(){
+  if(!arActive||parts.length>60)return;
+  parts.push({x:Math.random()*pc.width,y:pc.height+6,vx:(Math.random()-.5)*.5,vy:-(Math.random()*1+.35),sz:Math.random()*1.6+.3,life:1});
+}
+function drawP(){
+  pctx.clearRect(0,0,pc.width,pc.height);
+  parts=parts.filter(p=>p.life>0);
+  parts.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.life-=.005;pctx.save();pctx.globalAlpha=p.life*.6;pctx.fillStyle='#c9a84c';pctx.beginPath();pctx.arc(p.x,p.y,p.sz,0,Math.PI*2);pctx.fill();pctx.restore();});
+}
+setInterval(()=>{spawnP();drawP();},40);
+
+// ── 캐릭터 이미지 전환 ──
+const POSES={idle:'char_idle.png',happy:'char_happy.png',thinking:'char_thinking.png',speak:'char_speak.png'};
+let curEmotion='idle';
+function setEmotion(e){
+  if(curEmotion===e)return;
+  curEmotion=e;
+  const img=document.getElementById('char-img');
+  img.style.opacity='0';
+  setTimeout(()=>{img.src=POSES[e]||POSES.idle;img.style.opacity='1';},200);
+}
 
 // ── MindAR ──
-let mindarInstance = null;
-let arActive = false;
-let targetFound = false;
+let mindar=null,arActive=false;
 
-async function startAR() {
+async function startAR(){
   document.getElementById('scan-ui').classList.add('hidden');
-  document.getElementById('ar-ui').classList.add('visible');
-  document.getElementById('chat-bar').classList.add('visible');
-  document.getElementById('quick-btns').classList.add('visible');
-  document.getElementById('close-btn').classList.add('show');
+  document.getElementById('ar-ui').classList.add('on');
+  document.getElementById('chatbar').classList.add('on');
+  document.getElementById('qbtns').classList.add('on');
+  document.getElementById('xbtn').classList.add('on');
+  arActive=true;
 
-  try {
-    mindarInstance = new window.MINDAR.IMAGE.MindARThree({
-      container: document.getElementById('mindar-container'),
-      imageTargetSrc: 'targets.mind',  // 타겟 파일
-      maxTrack: 1,
+  try{
+    mindar=new window.MINDAR.IMAGE.MindARThree({
+      container:document.getElementById('mindar-container'),
+      imageTargetSrc:'targets.mind',
+      maxTrack:1,
+      uiLoading:'no',
+      uiError:'no',
+      uiScanning:'no',
     });
-
-    const { renderer, scene, camera } = mindarInstance;
-
-    // 타겟 앵커
-    const anchor = mindarInstance.addAnchor(0);
-    anchor.onTargetFound = () => {
-      targetFound = true;
-      onLogoFound();
-    };
-    anchor.onTargetLost = () => {
-      targetFound = false;
-      onLogoLost();
-    };
-
-    await mindarInstance.start();
-    arActive = true;
-
-    // render loop
-    renderer.setAnimationLoop(() => {
-      renderer.render(scene, camera);
-    });
-
-  } catch(e) {
-    // targets.mind 없으면 데모 모드로 폴백
-    console.warn('MindAR 타겟 없음, 데모 모드:', e.message);
-    arActive = true;
-    onLogoFound(); // 바로 캐릭터 등장
+    const {renderer,scene,camera}=mindar;
+    const anchor=mindar.addAnchor(0);
+    anchor.onTargetFound=()=>onFound();
+    anchor.onTargetLost=()=>onLost();
+    await mindar.start();
+    renderer.setAnimationLoop(()=>renderer.render(scene,camera));
+  }catch(e){
+    console.warn('MindAR fallback:',e.message);
+    // targets.mind 있는데 다른 오류면 그냥 데모모드
+    onFound();
   }
 }
 
-function onLogoFound() {
-  document.getElementById('scanning-hint').classList.add('hidden');
-  document.getElementById('product-banner').classList.add('show');
-  document.getElementById('char-name-tag').classList.add('show');
-  document.getElementById('char-wrap').style.opacity = '1';
-  S.entryY = 120;
-
-  setTimeout(() => {
-    S.emotion = 'happy';
-    showSpeech('로고 스캔 완료! 👋\n안녕하세요, 저는 '+PRODUCT_NAME+'의\nAI 캐릭터 아리아예요 ✨', 6500);
-    setTimeout(() => { S.emotion = 'idle'; }, 2500);
-  }, 600);
+function onFound(){
+  document.getElementById('scan-hint').classList.add('hide');
+  document.getElementById('banner').classList.add('on');
+  document.getElementById('char-wrap').classList.add('on');
+  setEmotion('happy');
+  setTimeout(()=>{
+    showBubble('안녕하세요! 👋\n타이니엔진 AI 캐릭터 아리아예요.\n선글라스, 가방, 모자 뭐든 물어보세요 ✨',6500);
+    setTimeout(()=>setEmotion('idle'),2500);
+  },700);
 }
 
-function onLogoLost() {
-  document.getElementById('scanning-hint').classList.remove('hidden');
-  document.getElementById('product-banner').classList.remove('show');
-  document.getElementById('char-name-tag').classList.remove('show');
+function onLost(){
+  document.getElementById('scan-hint').classList.remove('hide');
+  document.getElementById('banner').classList.remove('on');
+  setEmotion('idle');
 }
 
-function stopAR() {
-  if (mindarInstance) { try { mindarInstance.stop(); } catch(e){} mindarInstance = null; }
-  arActive = false; targetFound = false;
+function stopAR(){
+  arActive=false;
+  if(mindar){try{mindar.stop();}catch(e){}mindar=null;}
+  ['ar-ui','chatbar','qbtns','xbtn'].forEach(id=>document.getElementById(id).classList.remove('on'));
   document.getElementById('scan-ui').classList.remove('hidden');
-  document.getElementById('ar-ui').classList.remove('visible');
-  document.getElementById('chat-bar').classList.remove('visible');
-  document.getElementById('quick-btns').classList.remove('visible');
-  document.getElementById('close-btn').classList.remove('show');
-  document.getElementById('product-banner').classList.remove('show');
-  document.getElementById('char-name-tag').classList.remove('show');
-  document.getElementById('scanning-hint').classList.remove('hidden');
-  hideSpeech(); S.emotion = 'idle';
+  document.getElementById('banner').classList.remove('on');
+  document.getElementById('char-wrap').classList.remove('on');
+  document.getElementById('scan-hint').classList.remove('hide');
+  hideBubble();setEmotion('idle');
 }
-
-// ── 파티클 ──
-const pc = document.getElementById('particle-canvas');
-const pctx = pc.getContext('2d');
-let parts = [];
-function resizePC(){ pc.width=window.innerWidth; pc.height=window.innerHeight; }
-resizePC(); window.addEventListener('resize', resizePC);
-function spawnP(){
-  if(parts.length>55) return;
-  parts.push({x:Math.random()*pc.width,y:pc.height+8,vx:(Math.random()-.5)*.5,vy:-(Math.random()*1.1+.4),sz:Math.random()*1.8+.4,life:1});
-}
-function drawParts(){
-  pctx.clearRect(0,0,pc.width,pc.height);
-  parts = parts.filter(p=>p.life>0);
-  parts.forEach(p=>{
-    p.x+=p.vx; p.y+=p.vy; p.life-=.006;
-    pctx.save(); pctx.globalAlpha=p.life*.65; pctx.fillStyle='#c9a84c';
-    pctx.beginPath(); pctx.arc(p.x,p.y,p.sz,0,Math.PI*2); pctx.fill(); pctx.restore();
-  });
-}
-
-// ── 캐릭터 ──
-const cc = document.getElementById('char-canvas');
-const cx = cc.getContext('2d');
-const W=260, H=390;
-const S={t:0,bob:0,bobD:1,blinkOpen:1,blinkT:3000,mouthOpen:0,talking:false,
-  hairSwing:0,hairD:1,eyeX:0,eyeY:0,emotion:'idle',entryY:120,breathe:0};
-
-function draw(){
-  cx.clearRect(0,0,W,H);
-  const Y = S.entryY + Math.sin(S.bob)*2.5 + Math.sin(S.breathe)*.7;
-  const hw = Math.sin(S.hairSwing)*2.8;
-
-  // 뒷머리
-  cx.fillStyle='#12101e';
-  cx.beginPath();cx.moveTo(W/2-50,Y+42);
-  cx.bezierCurveTo(W/2-68+hw,Y+110,W/2-72+hw,Y+210,W/2-58+hw,Y+310);
-  cx.bezierCurveTo(W/2-46+hw,Y+330,W/2-24,Y+325,W/2-14,Y+300);
-  cx.bezierCurveTo(W/2-26,Y+250,W/2-42,Y+165,W/2-38,Y+100);
-  cx.closePath();cx.fill();
-  cx.beginPath();cx.moveTo(W/2+50,Y+42);
-  cx.bezierCurveTo(W/2+68-hw,Y+110,W/2+72-hw,Y+210,W/2+58-hw,Y+310);
-  cx.bezierCurveTo(W/2+46-hw,Y+330,W/2+24,Y+325,W/2+14,Y+300);
-  cx.bezierCurveTo(W/2+26,Y+250,W/2+42,Y+165,W/2+38,Y+100);
-  cx.closePath();cx.fill();
-
-  // 목
-  cx.fillStyle='#fde8d8';
-  cx.beginPath();cx.roundRect(W/2-10,Y+90,20,28,3);cx.fill();
-
-  // 몸통
-  cx.fillStyle='#111018';
-  cx.beginPath();
-  cx.moveTo(W/2-48,Y+110);
-  cx.bezierCurveTo(W/2-60,Y+145,W/2-64,Y+240,W/2-58,Y+315);
-  cx.lineTo(W/2+58,Y+315);
-  cx.bezierCurveTo(W/2+64,Y+240,W/2+60,Y+145,W/2+48,Y+110);
-  cx.closePath();cx.fill();
-
-  // 골드 칼라
-  cx.strokeStyle='#c9a84c';cx.lineWidth=1.4;cx.lineCap='round';
-  cx.beginPath();cx.moveTo(W/2-22,Y+110);
-  cx.bezierCurveTo(W/2-10,Y+132,W/2,Y+137,W/2+10,Y+132);
-  cx.bezierCurveTo(W/2+18,Y+122,W/2+22,Y+110,W/2+22,Y+110);cx.stroke();
-  cx.fillStyle='#c9a84c';
-  [Y+148,Y+168,Y+188].forEach(by=>{cx.beginPath();cx.arc(W/2,by,2,0,Math.PI*2);cx.fill();});
-  cx.strokeStyle='rgba(201,168,76,.22)';cx.lineWidth=.7;
-  cx.beginPath();cx.moveTo(W/2-44,Y+132);cx.lineTo(W/2-22,Y+210);cx.stroke();
-  cx.beginPath();cx.moveTo(W/2+44,Y+132);cx.lineTo(W/2+22,Y+210);cx.stroke();
-
-  // 얼굴
-  cx.fillStyle='#fde8d8';
-  cx.beginPath();cx.ellipse(W/2,Y+56,47,52,0,0,Math.PI*2);cx.fill();
-  cx.beginPath();cx.ellipse(W/2,Y+86,28,18,0,0,Math.PI*2);cx.fill();
-
-  // 볼 섀도 + 블러시
-  cx.fillStyle='rgba(245,180,162,.18)';
-  cx.beginPath();cx.ellipse(W/2-31,Y+65,10,6,.15,0,Math.PI*2);cx.fill();
-  cx.beginPath();cx.ellipse(W/2+31,Y+65,10,6,-.15,0,Math.PI*2);cx.fill();
-  cx.fillStyle='rgba(232,116,138,.2)';
-  cx.beginPath();cx.ellipse(W/2-32,Y+68,14,7,0,0,Math.PI*2);cx.fill();
-  cx.beginPath();cx.ellipse(W/2+32,Y+68,14,7,0,0,Math.PI*2);cx.fill();
-
-  // 눈썹
-  cx.strokeStyle='#1e1428';cx.lineWidth=2.2;cx.lineCap='round';
-  const tb=S.emotion==='thinking'?-3:S.emotion==='happy'?-4:-2;
-  cx.beginPath();cx.moveTo(W/2-28,Y+40+tb);cx.quadraticCurveTo(W/2-18,Y+37+tb,W/2-8,Y+40+tb);cx.stroke();
-  cx.beginPath();cx.moveTo(W/2+8,Y+40+tb);cx.quadraticCurveTo(W/2+18,Y+37+tb,W/2+28,Y+40+tb);cx.stroke();
-
-  // 눈
-  const ex=S.eyeX*3,ey2=S.eyeY*2,bH=S.blinkOpen*11;
-  if(S.emotion==='happy'&&bH<4){
-    cx.strokeStyle='#6b3f8a';cx.lineWidth=2.5;
-    cx.beginPath();cx.arc(W/2-19+ex,Y+57+ey2,9,Math.PI+.1,-.1);cx.stroke();
-    cx.beginPath();cx.arc(W/2+19+ex,Y+57+ey2,9,Math.PI+.1,-.1);cx.stroke();
-  } else {
-    cx.fillStyle='#fafafa';
-    cx.beginPath();cx.ellipse(W/2-19+ex,Y+56+ey2,12,bH*.88,0,0,Math.PI*2);cx.fill();
-    cx.beginPath();cx.ellipse(W/2+19+ex,Y+56+ey2,12,bH*.88,0,0,Math.PI*2);cx.fill();
-    if(bH>2){
-      cx.fillStyle='#7b52a8';
-      cx.beginPath();cx.ellipse(W/2-19+ex,Y+57+ey2,9,bH*.74,0,0,Math.PI*2);cx.fill();
-      cx.beginPath();cx.ellipse(W/2+19+ex,Y+57+ey2,9,bH*.74,0,0,Math.PI*2);cx.fill();
-      cx.strokeStyle='rgba(201,168,76,.35)';cx.lineWidth=1.2;
-      cx.beginPath();cx.ellipse(W/2-19+ex,Y+57+ey2,7,bH*.6,0,0,Math.PI*2);cx.stroke();
-      cx.beginPath();cx.ellipse(W/2+19+ex,Y+57+ey2,7,bH*.6,0,0,Math.PI*2);cx.stroke();
-      cx.fillStyle='#100820';
-      cx.beginPath();cx.ellipse(W/2-19+ex,Y+58+ey2,5,bH*.5,0,0,Math.PI*2);cx.fill();
-      cx.beginPath();cx.ellipse(W/2+19+ex,Y+58+ey2,5,bH*.5,0,0,Math.PI*2);cx.fill();
-      cx.fillStyle='rgba(255,255,255,.92)';
-      cx.beginPath();cx.ellipse(W/2-23+ex,Y+53+ey2,3.2,2.8,0,0,Math.PI*2);cx.fill();
-      cx.beginPath();cx.ellipse(W/2+15+ex,Y+53+ey2,3.2,2.8,0,0,Math.PI*2);cx.fill();
-      cx.fillStyle='rgba(255,255,255,.45)';
-      cx.beginPath();cx.ellipse(W/2-14+ex,Y+61+ey2,1.5,1.5,0,0,Math.PI*2);cx.fill();
-      cx.beginPath();cx.ellipse(W/2+24+ex,Y+61+ey2,1.5,1.5,0,0,Math.PI*2);cx.fill();
-    }
-  }
-  cx.strokeStyle='#100820';cx.lineWidth=2.8;cx.lineCap='round';
-  cx.beginPath();cx.moveTo(W/2-31+ex,Y+48+ey2);cx.bezierCurveTo(W/2-19+ex,Y+44+ey2,W/2-7+ex,Y+47+ey2,W/2-5+ex,Y+50+ey2);cx.stroke();
-  cx.beginPath();cx.moveTo(W/2+5+ex,Y+50+ey2);cx.bezierCurveTo(W/2+7+ex,Y+47+ey2,W/2+19+ex,Y+44+ey2,W/2+31+ex,Y+48+ey2);cx.stroke();
-
-  // 코
-  cx.strokeStyle='rgba(175,120,100,.45)';cx.lineWidth=1;
-  cx.beginPath();cx.moveTo(W/2-3,Y+71);cx.lineTo(W/2-5,Y+77);cx.lineTo(W/2,Y+78);cx.lineTo(W/2+5,Y+77);cx.lineTo(W/2+3,Y+71);cx.stroke();
-
-  // 입
-  const mo=S.mouthOpen*8;
-  cx.strokeStyle='#d9607a';cx.lineWidth=2;cx.lineCap='round';
-  if(S.emotion==='happy'){
-    cx.beginPath();cx.moveTo(W/2-11,Y+87);cx.bezierCurveTo(W/2-5,Y+94,W/2+5,Y+94,W/2+11,Y+87);cx.stroke();
-  } else {
-    if(mo>2){cx.fillStyle='rgba(80,30,45,.55)';cx.beginPath();cx.moveTo(W/2-10,Y+87);cx.bezierCurveTo(W/2-4,Y+89+mo,W/2+4,Y+89+mo,W/2+10,Y+87);cx.closePath();cx.fill();}
-    cx.beginPath();cx.moveTo(W/2-10,Y+87);cx.bezierCurveTo(W/2-4,Y+89+mo,W/2+4,Y+89+mo,W/2+10,Y+87);cx.stroke();
-  }
-  cx.beginPath();cx.moveTo(W/2-10,Y+87);cx.bezierCurveTo(W/2-5,Y+85,W/2+5,Y+85,W/2+10,Y+87);cx.stroke();
-
-  // 앞머리
-  cx.fillStyle='#12101e';
-  cx.beginPath();cx.moveTo(W/2-47,Y+32);
-  cx.bezierCurveTo(W/2-44,Y+6,W/2-18,Y-2,W/2,Y);
-  cx.bezierCurveTo(W/2+18,Y-2,W/2+44,Y+6,W/2+47,Y+32);
-  cx.bezierCurveTo(W/2+52,Y+8,W/2+30,Y-16,W/2,Y-18);
-  cx.bezierCurveTo(W/2-30,Y-16,W/2-52,Y+8,W/2-47,Y+32);
-  cx.closePath();cx.fill();
-  cx.beginPath();cx.moveTo(W/2-45,Y+32);
-  cx.bezierCurveTo(W/2-54,Y+48,W/2-52,Y+68,W/2-43,Y+78);
-  cx.bezierCurveTo(W/2-36,Y+86,W/2-26,Y+80,W/2-28,Y+64);
-  cx.bezierCurveTo(W/2-36,Y+50,W/2-40,Y+36,W/2-34,Y+24);
-  cx.closePath();cx.fill();
-  cx.beginPath();cx.moveTo(W/2+45,Y+32);
-  cx.bezierCurveTo(W/2+54,Y+48,W/2+52,Y+68,W/2+43,Y+78);
-  cx.bezierCurveTo(W/2+36,Y+86,W/2+26,Y+80,W/2+28,Y+64);
-  cx.bezierCurveTo(W/2+36,Y+50,W/2+40,Y+36,W/2+34,Y+24);
-  cx.closePath();cx.fill();
-  cx.fillStyle='rgba(120,110,160,.14)';
-  cx.beginPath();cx.ellipse(W/2-6,Y+7,18,7,-.28,0,Math.PI*2);cx.fill();
-  cx.beginPath();cx.ellipse(W/2+15,Y+11,10,4.5,-.18,0,Math.PI*2);cx.fill();
-
-  // 귀
-  cx.fillStyle='#fde8d8';
-  cx.beginPath();cx.ellipse(W/2-47,Y+61,6.5,8.5,0,0,Math.PI*2);cx.fill();
-  cx.beginPath();cx.ellipse(W/2+47,Y+61,6.5,8.5,0,0,Math.PI*2);cx.fill();
-  cx.fillStyle='rgba(232,116,138,.18)';
-  cx.beginPath();cx.ellipse(W/2-47,Y+61,3.5,5.5,0,0,Math.PI*2);cx.fill();
-  cx.beginPath();cx.ellipse(W/2+47,Y+61,3.5,5.5,0,0,Math.PI*2);cx.fill();
-
-  if(S.emotion==='thinking'){
-    cx.fillStyle='rgba(201,168,76,.5)';
-    [0,1,2].forEach(i=>{cx.beginPath();cx.arc(W/2+60+i*13,Y+30-i*12,3+i,0,Math.PI*2);cx.fill();});
-  }
-}
-
-function animate(){
-  S.t+=.016; S.breathe+=.018;
-  S.bob+=.035*S.bobD; if(Math.abs(S.bob)>1)S.bobD*=-1;
-  S.hairSwing+=.022*S.hairD; if(Math.abs(S.hairSwing)>1)S.hairD*=-1;
-  S.blinkT-=16; if(S.blinkT<0){S.blinkT=2800+Math.random()*3000; doBlink();}
-  if(S.talking) S.mouthOpen=.5+.5*Math.sin(S.t*16); else S.mouthOpen*=.82;
-  S.eyeX+=(0-S.eyeX)*.06; S.eyeY+=(0-S.eyeY)*.06;
-  if(S.entryY>2) S.entryY+=(0-S.entryY)*.09;
-  if(arActive) spawnP();
-  drawParts(); draw();
-  requestAnimationFrame(animate);
-}
-function doBlink(){[1,.5,.1,0,.1,.5,1].forEach((v,i)=>setTimeout(()=>{S.blinkOpen=v},i*36));}
-animate();
 
 // ── 말풍선 ──
-let st=null;
-function showSpeech(t,d=5000){const el=document.getElementById('speech-bubble');el.textContent=t;el.classList.add('show');if(st)clearTimeout(st);if(d>0)st=setTimeout(hideSpeech,d);}
-function showTyping(){const el=document.getElementById('speech-bubble');el.innerHTML='<span class="dot"></span><span class="dot"></span><span class="dot"></span>';el.classList.add('show');}
-function hideSpeech(){document.getElementById('speech-bubble').classList.remove('show');}
+let bt=null;
+function showBubble(t,d=5000){
+  const el=document.getElementById('bubble');
+  el.textContent=t;el.classList.add('on');
+  if(bt)clearTimeout(bt);
+  if(d>0)bt=setTimeout(hideBubble,d);
+}
+function showTyping(){
+  const el=document.getElementById('bubble');
+  el.innerHTML='<span class="dot"></span><span class="dot"></span><span class="dot"></span>';
+  el.classList.add('on');
+}
+function hideBubble(){document.getElementById('bubble').classList.remove('on');}
 
 // ── 채팅 ──
-async function sendMsg(){const i=document.getElementById('chat-input');const m=i.value.trim();if(!m)return;i.value='';await ask(m);}
-async function quickAsk(m){await ask(m);}
-document.getElementById('chat-input').addEventListener('keydown',e=>{if(e.key==='Enter')sendMsg();});
+async function send(){const i=document.getElementById('cinput');const m=i.value.trim();if(!m)return;i.value='';await ask(m);}
+async function qa(m){await ask(m);}
+document.getElementById('cinput').addEventListener('keydown',e=>{if(e.key==='Enter')send();});
 
-async function ask(message){
-  S.emotion='thinking'; showTyping();
+async function ask(msg){
+  setEmotion('thinking');showTyping();
   try{
-    const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message,productName:PRODUCT_NAME})});
+    const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:msg})});
     const d=await r.json();
-    S.emotion='happy'; S.talking=true;
-    showSpeech(d.reply,7000);
-    setTimeout(()=>{S.emotion='idle';S.talking=false;},3500);
+    setEmotion('speak');
+    showBubble(d.reply,7000);
+    setTimeout(()=>setEmotion('idle'),3500);
   }catch(e){
-    S.emotion='idle'; S.talking=false;
-    showSpeech('잠깐 연결이 끊겼어요\n다시 물어봐 주세요 🙏',3000);
+    setEmotion('idle');
+    showBubble('잠깐 연결이 끊겼어요\n다시 물어봐 주세요 🙏',3000);
   }
 }
-
-document.addEventListener('touchmove',e=>{
-  if(!arActive)return;
-  const t=e.touches[0];
-  S.eyeX=(t.clientX/window.innerWidth-.5)*2;
-  S.eyeY=(t.clientY/window.innerHeight-.5)*2;
-},{passive:true});
 </script>
 </body>
 </html>
